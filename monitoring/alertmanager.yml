@@ -1,0 +1,136 @@
+# Alertmanager Configuration
+# Routes alerts to appropriate notification channels
+
+global:
+  # Default smtp settings (optional - configure if using email alerts)
+  # smtp_smarthost: 'smtp.gmail.com:587'
+  # smtp_from: 'alerts@yourdomain.com'
+  # smtp_auth_username: 'your-email@gmail.com'
+  # smtp_auth_password: 'your-app-password'
+
+  # Slack API URL (set via environment variable in production)
+  slack_api_url: '${SLACK_WEBHOOK_URL:-}'
+
+  # PagerDuty key (set via environment variable)
+  # pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+# Templates for notification messages
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'
+
+# Route alerts to different receivers based on labels
+route:
+  # Default receiver
+  receiver: 'default'
+  
+  # How long to wait before sending initial notification
+  group_wait: 30s
+  
+  # How long to wait before sending updated notification
+  group_interval: 5m
+  
+  # How long to wait before resolving an alert
+  repeat_interval: 4h
+  
+  # Group alerts by these labels
+  group_by: ['alertname', 'severity', 'service']
+  
+  # Sub-routes for different severity levels
+  routes:
+    # Critical alerts go to all channels
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+      continue: true
+    
+    # Warning alerts go to Slack only
+    - match:
+        severity: warning
+      receiver: 'slack-warnings'
+      continue: true
+    
+    # SSL certificate alerts
+    - match_re:
+        alertname: 'SSLCertificate.*'
+      receiver: 'ssl-alerts'
+      group_interval: 24h
+      repeat_interval: 24h
+
+# Inhibition rules - suppress less important alerts when more important ones fire
+inhibit_rules:
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'instance']
+
+# Receiver configurations
+receivers:
+  # Default receiver - log to console (for testing)
+  - name: 'default'
+    webhook_configs:
+      - url: 'http://localhost:5001/webhook'
+        send_resolved: true
+
+  # Critical alerts - multiple notification channels
+  - name: 'critical-alerts'
+    slack_configs:
+      - channel: '#alerts-critical'
+        title: '🔴 CRITICAL: {{ .GroupLabels.alertname }}'
+        text: |
+          {{ range .Alerts }}
+          *Alert:* {{ .Annotations.summary }}
+          *Description:* {{ .Annotations.description }}
+          *Severity:* {{ .Labels.severity }}
+          *Instance:* {{ .Labels.instance }}
+          *Started:* {{ .StartsAt.Format "2006-01-02 15:04:05" }}
+          {{ end }}
+        send_resolved: true
+    # Uncomment to add email notifications
+    # email_configs:
+    #   - to: 'ops-team@yourdomain.com'
+    #     subject: 'MasterClaw CRITICAL Alert: {{ .GroupLabels.alertname }}'
+    #     body: |
+    #       {{ range .Alerts }}
+    #       Alert: {{ .Annotations.summary }}
+    #       Description: {{ .Annotations.description }}
+    #       Severity: {{ .Labels.severity }}
+    #       Instance: {{ .Labels.instance }}
+    #       Time: {{ .StartsAt.Format "2006-01-02 15:04:05" }}
+    #       {{ end }}
+
+  # Warning alerts - Slack only
+  - name: 'slack-warnings'
+    slack_configs:
+      - channel: '#alerts-warnings'
+        title: '⚠️ WARNING: {{ .GroupLabels.alertname }}'
+        text: |
+          {{ range .Alerts }}
+          *Alert:* {{ .Annotations.summary }}
+          *Description:* {{ .Annotations.description }}
+          *Severity:* {{ .Labels.severity }}
+          *Instance:* {{ .Labels.instance }}
+          {{ end }}
+        send_resolved: true
+
+  # SSL certificate alerts - dedicated channel
+  - name: 'ssl-alerts'
+    slack_configs:
+      - channel: '#alerts-ssl'
+        title: '🔒 SSL Certificate Alert: {{ .GroupLabels.alertname }}'
+        text: |
+          {{ range .Alerts }}
+          *Domain:* {{ .Labels.domain }}
+          *Service:* {{ .Labels.service }}
+          *Days Until Expiry:* {{ .Value }}
+          *Description:* {{ .Annotations.description }}
+          {{ end }}
+        send_resolved: true
+
+  # Webhook receiver for custom integrations
+  - name: 'webhook'
+    webhook_configs:
+      - url: '${ALERT_WEBHOOK_URL:-http://localhost:5001/alerts}'
+        send_resolved: true
+        http_config:
+          timeout: 10s

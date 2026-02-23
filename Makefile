@@ -1,4 +1,4 @@
-.PHONY: help install dev prod stop logs logs-status logs-clean status backup restore test clean monitor ssl-check
+.PHONY: help install dev prod stop logs logs-status logs-clean status backup restore test clean monitor ssl-check agent-memory cost security
 
 # Default target
 help:
@@ -20,12 +20,24 @@ help:
 	@echo "  make restore    - Restore from backup"
 	@echo "  make test       - Run tests"
 	@echo ""
+	@echo "Agents & Memory:"
+	@echo "  make agent-memory     - Start agent memory service"
+	@echo "  make agent-memory-stop - Stop agent memory service"
+	@echo ""
+	@echo "Cost & Optimization:"
+	@echo "  make cost-status      - Show current resource costs"
+	@echo "  make cost-estimate    - Estimate monthly costs"
+	@echo "  make cost-optimize    - Find optimization opportunities"
+	@echo ""
+	@echo "Security:"
+	@echo "  make security-scan    - Run security scans"
+	@echo "  make ssl-check        - Check SSL certificate expiration"
+	@echo ""
 	@echo "Maintenance:"
 	@echo "  make update     - Pull latest images"
 	@echo "  make migrate    - Run database migrations"
 	@echo "  make clean      - Remove containers and volumes"
 	@echo "  make uninstall  - Remove MasterClaw completely"
-	@echo "  make ssl-check  - Check SSL certificate expiration"
 
 # Installation
 install:
@@ -115,3 +127,32 @@ logs-query:
 # Check SSL certificates
 ssl-check:
 	@./scripts/ssl-cert-check.sh check
+
+# Agent Memory Service
+agent-memory:
+	@echo "🧠 Starting Agent Memory Service..."
+	@docker-compose -f docker-compose.yml -f docker-compose.agent-memory.yml up -d
+	@echo "✅ Agent Memory Service running!"
+	@echo "  API:       https://agents.${DOMAIN:-localhost}"
+	@echo "  WebSocket: wss://agents.${DOMAIN:-localhost}/ws"
+	@echo "  Dashboard: https://agent-dash.${DOMAIN:-localhost}"
+
+agent-memory-stop:
+	@echo "🛑 Stopping Agent Memory Service..."
+	@docker-compose -f docker-compose.yml -f docker-compose.agent-memory.yml down
+
+# Cost Monitoring
+cost-status:
+	@./scripts/cost-monitor.sh status
+
+cost-estimate:
+	@./scripts/cost-monitor.sh estimate
+
+cost-optimize:
+	@./scripts/cost-monitor.sh optimize
+
+# Security
+security-scan:
+	@echo "🔒 Running security scans..."
+	@echo "Note: Run 'gh workflow run security.yml' for full CI/CD scan"
+	@./scripts/security-scan.sh 2>/dev/null || echo "Install security tools: npm install -g @cyclonedx/cyclonedx-npm"

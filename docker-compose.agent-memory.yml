@@ -1,0 +1,93 @@
+version: '3.8'
+
+services:
+  # Agent Memory Service - WebSocket hub for agent communication
+  agent-memory:
+    build:
+      context: ./services/agent-memory
+      dockerfile: Dockerfile
+    container_name: mc-agent-memory
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+        labels: "service_name"
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - NODE_ENV=production
+      - CHROMA_URL=http://chroma:8000
+      - REDIS_URL=redis:6379
+      - DB_PATH=/data/agent-memory.db
+      - LOG_LEVEL=INFO
+      - MAX_MEMORY_ITEMS=10000
+      - GATEWAY_TOKEN=${GATEWAY_TOKEN}
+    volumes:
+      - ./data/agent-memory:/data
+    networks:
+      - masterclaw-network
+    depends_on:
+      - chroma
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.agent-memory.rule=Host(`agents.${DOMAIN:-localhost}`)"
+      - "traefik.http.routers.agent-memory.tls.certresolver=letsencrypt"
+      - "traefik.http.services.agent-memory.loadbalancer.server.port=8080"
+      - "traefik.http.routers.agent-memory-ws.rule=Host(`agents.${DOMAIN:-localhost}`) && PathPrefix(`/ws`)"
+      - "traefik.http.routers.agent-memory-ws.tls.certresolver=letsencrypt"
+      - "traefik.http.services.agent-memory-ws.loadbalancer.server.port=8080"
+      - "traefik.http.services.agent-memory-ws.loadbalancer.sticky.cookie=true"
+
+  # Redis for pub/sub and queue
+  redis:
+    image: redis:7-alpine
+    container_name: mc-redis
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service_name"
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - masterclaw-network
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    labels:
+      - "traefik.enable=false"
+
+  # Agent Memory Dashboard
+  agent-dashboard:
+    build:
+      context: ./services/agent-memory/dashboard
+      dockerfile: Dockerfile
+    container_name: mc-agent-dashboard
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        labels: "service_name"
+    environment:
+      - API_URL=http://agent-memory:8080
+    networks:
+      - masterclaw-network
+    depends_on:
+      - agent-memory
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.agent-dashboard.rule=Host(`agent-dash.${DOMAIN:-localhost}`)"
+      - "traefik.http.routers.agent-dashboard.tls.certresolver=letsencrypt"
+      - "traefik.http.services.agent-dashboard.loadbalancer.server.port=80"

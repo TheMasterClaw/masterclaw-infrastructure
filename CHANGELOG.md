@@ -2,6 +2,43 @@
 
 All notable changes to the MasterClaw ecosystem.
 
+## [0.5.0] - 2026-02-23
+
+### Added
+- **Agent Memory Service** - WebSocket-based agent communication and memory persistence
+  - Real-time WebSocket connections for agents
+  - SQLite database for persistent memory storage
+  - Track agent thoughts, jobs, blockers, and desires
+  - REST API for querying agent state and memories
+  - Critical blocker alerts to other agents
+  - Automatic memory cleanup to prevent unlimited growth
+  - New `docker-compose.agent-memory.yml` stack
+  - Redis for pub/sub and message queuing
+  - Web dashboard for visualizing agent activity
+
+- **Cost Monitoring** - Track and optimize infrastructure costs
+  - New `scripts/cost-monitor.sh` - Resource usage and cost estimation
+  - Real-time container resource tracking
+  - Monthly cost estimation based on current usage
+  - Optimization recommendations (unused containers, right-sizing)
+  - Support for table, JSON, and CSV output formats
+  - Makefile targets: `make cost-status`, `make cost-estimate`, `make cost-optimize`
+
+- **Security Scanning CI/CD** - Automated security checks
+  - New `.github/workflows/security.yml` - Comprehensive security pipeline
+  - Trivy container vulnerability scanning (CRITICAL/HIGH severity)
+  - GitLeaks secrets detection
+  - npm audit dependency vulnerability checking
+  - Checkov Infrastructure as Code scanning
+  - Docker Compose security validation
+  - Daily scheduled scans
+  - SARIF output for GitHub Security tab integration
+
+### Infrastructure
+- Extended Makefile with new commands for agents, costs, and security
+- Added Redis service for agent memory pub/sub
+- Updated documentation with new features
+
 ## [0.4.0] - 2026-02-13
 
 ### Added

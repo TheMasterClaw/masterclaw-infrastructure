@@ -42,16 +42,38 @@ make prod
 Use the Makefile for common operations:
 
 ```bash
+# Setup & Deployment
 make dev          # Start development environment
 make prod         # Deploy production
+make install      # Install on server
+
+# Operations
 make status       # Check health
 make backup       # Create backup
 make restore      # Restore from backup
 make logs         # View logs
 make logs-status  # Show log sizes and rotation
 make logs-clean   # Clean up container logs
+
+# Agent Memory
+make agent-memory      # Start agent memory service
+make agent-memory-stop # Stop agent memory service
+
+# Cost Optimization
+make cost-status      # Show current resource costs
+make cost-estimate    # Estimate monthly costs
+make cost-optimize    # Find optimization opportunities
+
+# Security
+make security-scan    # Run security scans
+make ssl-check        # Check SSL certificate expiration
+
+# Monitoring & Maintenance
 make test         # Run tests
 make monitor      # Start monitoring stack
+make migrate      # Run database migrations
+make update       # Pull latest images
+make clean        # Remove containers and volumes
 ```
 
 ## Architecture
@@ -79,11 +101,117 @@ make monitor      # Start monitoring stack
 | AI Core | 8000 | FastAPI + LLM routing |
 | Gateway | 3000 | OpenClaw connection |
 | ChromaDB | - | Vector database |
+| **Agent Memory** | **8080** | **WebSocket agent hub** |
+| **Redis** | **6379** | **Message queue & pub/sub** |
 | Prometheus | 9090 | Metrics collection |
 | Grafana | 3003 | Dashboards & visualization |
 | Loki | 3100 | Log aggregation |
 
-## Directory Structure
+## Agent Memory Service
+
+MasterClaw includes an **Agent Memory Service** - a WebSocket-based hub for agent communication and memory persistence.
+
+**Features:**
+- Real-time WebSocket connections for agents to communicate
+- Persistent memory storage (thoughts, decisions, jobs, blockers)
+- Job tracking with progress updates
+- Blocker reporting with critical alerts
+- REST API for querying agent state
+
+**Start the service:**
+```bash
+make agent-memory
+```
+
+**Connect an agent:**
+```javascript
+const ws = new WebSocket('wss://agents.yourdomain.com/ws?agent=agent-123&name=coder&type=coding');
+
+ws.onopen = () => {
+  // Report a thought
+  ws.send(JSON.stringify({
+    type: 'thought',
+    content: 'Analyzing code structure...',
+    priority: 'normal'
+  }));
+  
+  // Start a job
+  ws.send(JSON.stringify({
+    type: 'job_start',
+    jobId: 'job-456',
+    title: 'Refactor authentication',
+    description: 'Update JWT handling'
+  }));
+  
+  // Report a blocker
+  ws.send(JSON.stringify({
+    type: 'blocker',
+    title: 'API rate limit exceeded',
+    description: 'GitHub API returned 403',
+    severity: 'high'
+  }));
+};
+```
+
+**Access the dashboard:**
+- API: `https://agents.yourdomain.com`
+- Dashboard: `https://agent-dash.yourdomain.com`
+
+## Cost Monitoring
+
+Monitor and optimize your infrastructure costs:
+
+```bash
+# View current resource usage and estimated costs
+make cost-status
+
+# Estimate monthly costs based on current usage
+make cost-estimate
+
+# Find optimization opportunities
+make cost-optimize
+```
+
+**Sample output:**
+```
+💰 MasterClaw Cost Monitor
+==========================
+
+📊 Current Resource Usage:
+
+CONTAINER                         CPU %        MEMORY      NETWORK I/O   EST. $/MO
+───────────────────────────────────────────────────────────────────────────────────
+mc-traefik                         0.15%      45.2MiB         1.2MB/890KB    $3.21
+mc-backend                         2.45%     156.8MiB         45MB/12MB     $12.45
+mc-core                            5.12%     234.5MiB         120MB/34MB    $18.92
+mc-gateway                         0.89%      78.4MiB         8.5MB/2.1MB    $5.67
+mc-chroma                          1.23%     189.2MiB         23MB/5.6MB    $14.32
+
+💾 Disk Usage:
+  Data directory: 1.2GB
+  Estimated storage cost: $0.12/month
+```
+
+## Security Scanning
+
+Automated security scanning is configured via GitHub Actions:
+
+- **Container scanning** (Trivy) - Vulnerability detection
+- **Secrets detection** (GitLeaks) - Prevent credential leaks
+- **Dependency audit** (npm audit) - Known vulnerabilities
+- **Infrastructure scanning** (Checkov) - IaC best practices
+
+Trigger a scan manually:
+```bash
+gh workflow run security.yml
+```
+
+Or run locally:
+```bash
+make security-scan
+```
+
+## SSL Certificate Monitoring
 
 ```
 .

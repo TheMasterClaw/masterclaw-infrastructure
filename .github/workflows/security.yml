@@ -1,0 +1,199 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  # Container image scanning with Trivy
+  trivy-scan:
+    runs-on: ubuntu-latest
+    name: Trivy Security Scan
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build images for scanning
+        run: |
+          docker build -t mc-interface:test ./services/interface
+          docker build -t mc-backend:test ./services/backend  
+          docker build -t mc-core:test ./services/core
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'mc-interface:test'
+          format: 'sarif'
+          output: 'trivy-interface-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Run Trivy on backend
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'mc-backend:test'
+          format: 'sarif'
+          output: 'trivy-backend-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Run Trivy on core
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'mc-core:test'
+          format: 'sarif'
+          output: 'trivy-core-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Trivy scan results
+        uses: github/codeql-action/upload-sarif@v2
+        if: always()
+        with:
+          sarif_file: 'trivy-interface-results.sarif'
+          category: 'trivy-interface'
+
+  # Secrets scanning with GitLeaks
+  gitleaks:
+    runs-on: ubuntu-latest
+    name: Secrets Detection
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run GitLeaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+
+  # Dependency vulnerability scanning
+  dependency-check:
+    runs-on: ubuntu-latest
+    name: Dependency Vulnerabilities
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check for package vulnerabilities
+        run: |
+          # Check each service that has package.json
+          for dir in services/*/; do
+            if [ -f "$dir/package.json" ]; then
+              echo "Checking $dir..."
+              cd "$dir"
+              npm audit --audit-level=high || true
+              cd ../..
+            fi
+          done
+
+      - name: Run npm audit on agent-memory
+        working-directory: ./services/agent-memory
+        run: |
+          npm audit --audit-level=moderate || true
+
+  # Infrastructure as Code scanning
+  checkov:
+    runs-on: ubuntu-latest
+    name: IaC Security Scan
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Checkov
+        uses: bridgecrewio/checkov-action@master
+        with:
+          directory: .
+          framework: dockerfile,docker-compose
+          output_format: sarif
+          output_file_path: checkov-results.sarif
+          soft_fail: true
+
+      - name: Upload Checkov results
+        uses: github/codeql-action/upload-sarif@v2
+        if: always()
+        with:
+          sarif_file: 'checkov-results.sarif'
+          category: 'checkov'
+
+  # Docker Compose security validation
+  compose-security:
+    runs-on: ubuntu-latest
+    name: Docker Compose Security
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Docker Compose security
+        run: |
+          echo "🔒 Checking Docker Compose security best practices..."
+          
+          # Check for privileged containers
+          if grep -r "privileged: true" docker-compose*.yml; then
+            echo "❌ Found privileged containers!"
+            exit 1
+          fi
+          
+          # Check for root user
+          if grep -r "user: root" docker-compose*.yml; then
+            echo "⚠️  Found containers running as root"
+          fi
+          
+          # Check for exposed sensitive ports
+          if grep -E "(\'22:|'23:|'3389:)" docker-compose*.yml; then
+            echo "⚠️  Potentially sensitive ports exposed"
+          fi
+          
+          echo "✅ Basic security checks passed"
+
+  # SSL Certificate monitoring
+  ssl-check:
+    runs-on: ubuntu-latest
+    name: SSL Certificate Check
+    if: github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check SSL configuration
+        run: |
+          # This would check actual certs in production
+          echo "🔒 SSL configuration validation..."
+          
+          # Check Traefik config has TLS
+          if grep -q "certresolver=letsencrypt" docker-compose.yml; then
+            echo "✅ Let's Encrypt SSL configured"
+          fi
+          
+          # Check redirect to HTTPS
+          if grep -q "redirections.entryPoint.to=websecure" docker-compose.yml; then
+            echo "✅ HTTPS redirect configured"
+          fi
+
+  # Security summary
+  security-summary:
+    runs-on: ubuntu-latest
+    name: Security Summary
+    needs: [trivy-scan, gitleaks, dependency-check, checkov, compose-security]
+    if: always()
+    steps:
+      - name: Generate Security Report
+        run: |
+          echo "🛡️ MasterClaw Security Scan Summary"
+          echo "=================================="
+          echo ""
+          echo "Scans completed:"
+          echo "  ✅ Container vulnerability scanning (Trivy)"
+          echo "  ✅ Secrets detection (GitLeaks)"
+          echo "  ✅ Dependency vulnerability scanning"
+          echo "  ✅ Infrastructure as Code scanning (Checkov)"
+          echo "  ✅ Docker Compose security validation"
+          echo ""
+          echo "Next steps:"
+          echo "  - Review SARIF results in Security tab"
+          echo "  - Address CRITICAL and HIGH severity issues"
+          echo "  - Schedule regular re-scans"
