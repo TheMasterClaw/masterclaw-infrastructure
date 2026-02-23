@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Trivy Security Scan
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build images for scanning
         run: |
@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Secrets Detection
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Dependency Vulnerabilities
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     name: IaC Security Scan
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Run Checkov
         uses: bridgecrewio/checkov-action@master
@@ -127,7 +127,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Docker Compose Security
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Validate Docker Compose security
         run: |
@@ -157,7 +157,7 @@ jobs:
     name: SSL Certificate Check
     if: github.event_name == 'schedule'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Check SSL configuration
         run: |
